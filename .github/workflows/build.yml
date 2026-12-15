@@ -41,10 +41,11 @@ jobs:
           Copy-Item README.md publish/
           Compress-Archive -Path publish/* -DestinationPath Wisper-win-x64.zip
 
+      # GitHub zips an artifact itself, so upload the folder: the download then holds Wisper.exe directly.
       - uses: actions/upload-artifact@v4
         with:
           name: Wisper-win-x64
-          path: Wisper-win-x64.zip
+          path: publish/
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')

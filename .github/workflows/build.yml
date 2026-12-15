@@ -1,6 +1,7 @@
 name: Build
 
 # Builds Wisper as one self-contained program: people who download it do not need .NET installed.
+# Not compressed inside: it starts faster (no unpacking on every start) and the zip is the same size.
 # Every push gives a download under the run's "Artifacts" (GitHub sign-in needed).
 # Pushing a version tag (for example v1.0.1) also publishes a GitHub Release with Wisper-win-x64.zip,
 # which anyone can download. The tag sets the app's version number. Release notes come from
@@ -35,7 +36,7 @@ jobs:
             -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
+            -p:EnableCompressionInSingleFile=false `
             -p:DebugType=none `
             -p:ContinuousIntegrationBuild=true `
             @extra `

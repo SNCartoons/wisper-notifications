@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -17,13 +18,16 @@ namespace Wisper;
 
 /// <summary>
 /// Start options:
-///   (none)                  normal: window and tray icon, catching notifications
-///   --tray                  start hidden in the tray (used by Start with Windows)
+///   (none)                  normal: splash, window and tray icon, catching notifications
+///   --tray                  start hidden in the tray, no splash (used by Start with Windows)
 ///   --demo                  made-up notifications only, nothing caught, real data never opened
 ///   --demo --snapshot PATH  demo mode, save a PNG of the window to PATH, then exit (README screenshot)
 /// </summary>
 public partial class App : System.Windows.Application
 {
+    public const string MutexName = @"Local\Wisper.SNCartoons.SingleInstance";
+    public const string DemoMutexName = @"Local\Wisper.SNCartoons.Demo";
+
     private Mutex? _mutex;
     private EventWaitHandle? _showSignal;
     private NoticeStore? _store;
@@ -31,7 +35,6 @@ public partial class App : System.Windows.Application
     private MainViewModel? _vm;
     private MainWindow? _window;
     private TrayIcon? _tray;
-    private WisperIcon? _icon;
     private bool _demo;
 
     /// <summary>True once Quit was chosen (always true in demo mode). Until then closing the window only hides it.</summary>
@@ -46,6 +49,9 @@ public partial class App : System.Windows.Application
         }
     }
 
+    /// <summary>Seconds since Windows started this process (for the startup timings in the log).</summary>
+    private static double SinceStart => (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -55,12 +61,12 @@ public partial class App : System.Windows.Application
         var snapshotPath = snapshotIndex >= 0 && snapshotIndex + 1 < args.Length ? args[snapshotIndex + 1] : null;
 
         // One Wisper per user (demo mode has its own lock). A second start brings the first one forward.
-        var lockName = _demo ? @"Local\Wisper.SNCartoons.Demo" : @"Local\Wisper.SNCartoons.SingleInstance";
         var showName = _demo ? @"Local\Wisper.SNCartoons.DemoShow" : @"Local\Wisper.SNCartoons.Show";
-        _mutex = new Mutex(true, lockName, out var first);
+        _mutex = new Mutex(true, _demo ? DemoMutexName : MutexName, out var first);
         if (!first)
         {
             try { EventWaitHandle.OpenExisting(showName).Set(); } catch { }
+            Splash.Close();
             Shutdown();
             return;
         }
@@ -81,7 +87,7 @@ public partial class App : System.Windows.Application
 
         if (_demo) Paths.UseDemo();
         Paths.EnsureDataFolder();
-        Log.Info("Wisper " + Version + " starting" + (_demo ? " in demo mode" : ""));
+        Log.Info("Wisper " + Version + " starting" + (_demo ? " in demo mode" : "") + string.Format(" (WPF ready at {0:N2} s)", SinceStart));
 
         _store = new NoticeStore(Paths.DatabaseFile);
         _store.Open();
@@ -89,10 +95,13 @@ public partial class App : System.Windows.Application
 
         _vm = new MainViewModel(_store);
         _vm.RetryAccess = () => _ = StartCaptureAsync();
-        _vm.Load();
-
-        _icon = new WisperIcon();
-        _window = new MainWindow(_vm) { Icon = _icon.Image };
+        _window = new MainWindow(_vm);
+        _window.ContentRendered += (_, _) =>
+        {
+            Log.Info(string.Format("startup: splash shown at {0}, window shown at {1:N2} s",
+                Splash.ShownAfterSeconds is { } s ? s.ToString("N2") + " s" : "(no splash)", SinceStart));
+            Splash.Close();
+        };
 
         if (_demo)
         {
@@ -100,13 +109,14 @@ public partial class App : System.Windows.Application
             IsQuitting = true;
             _window.Title = "Wisper (demo)";
             _window.Closed += (_, _) => Shutdown();
+            _vm.Load();
             _vm.OpenById(DemoData.SelectedId);
             ShowMain();
             if (snapshotPath is not null) _window.ContentRendered += (_, _) => SaveSnapshotLater(snapshotPath);
             return;
         }
 
-        _tray = new TrayIcon(_icon.Icon, Version, ShowMain, Quit, () => _vm.MutedApps.ToList(), key => _vm.Unmute(key));
+        _tray = new TrayIcon(TrayIconImage(), Version, ShowMain, Quit, () => _vm.MutedApps.ToList(), key => _vm.Unmute(key));
         _tray.SetNewCount(_vm.NewTotal);
         _vm.PropertyChanged += (_, a) => { if (a.PropertyName == nameof(MainViewModel.NewTotal)) _tray.SetNewCount(_vm.NewTotal); };
 
@@ -114,8 +124,33 @@ public partial class App : System.Windows.Application
         _watcher.NoticeCaught += n => Dispatcher.BeginInvoke(() => _vm.Add(n));
         _watcher.AppColourFound += (key, colour) => Dispatcher.BeginInvoke(() => _vm.SetAppColour(key, colour));
 
+        // Window first; the cards fill in a moment later.
         if (!args.Contains("--tray")) ShowMain();
-        _ = StartCaptureAsync();
+        _ = LoadThenCaptureAsync();
+    }
+
+    private async Task LoadThenCaptureAsync()
+    {
+        try
+        {
+            var store = _store!;
+            var saved = await Task.Run(() => MainViewModel.ReadSaved(store));
+            _vm!.Apply(saved);
+            Log.Info(string.Format("startup: {0} notifications loaded at {1:N2} s; splash {2}", saved.Notices.Count, SinceStart,
+                Splash.ShownAfterSeconds is { } s ? "shown at " + s.ToString("N2") + " s" : "not shown"));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("load saved notifications", ex);
+        }
+        await StartCaptureAsync();
+    }
+
+    /// <summary>The icon by the clock (the app's own art), at the size Windows wants for this screen.</summary>
+    private static System.Drawing.Icon TrayIconImage()
+    {
+        using var stream = typeof(App).Assembly.GetManifestResourceStream("Wisper.Assets.wisper-tray.ico")!;
+        return new System.Drawing.Icon(stream, System.Windows.Forms.SystemInformation.SmallIconSize);
     }
 
     /// <summary>Waits until the window has settled, saves it as a PNG at 1.5x, then exits.</summary>
@@ -175,11 +210,11 @@ public partial class App : System.Windows.Application
     private void Quit()
     {
         IsQuitting = true;
+        Splash.Close();
         _watcher?.Stop();
         _tray?.Dispose();
         _window?.Close();
         _store?.Dispose();
-        _icon?.Dispose();
         _showSignal?.Set();
         Log.Info("Wisper quit");
         Shutdown();

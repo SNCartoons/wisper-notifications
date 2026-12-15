@@ -11,13 +11,34 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Wisper</AssemblyName>
     <RootNamespace>Wisper</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>Wisper</Product>
     <Company>SNCartoons</Company>
     <Copyright>Copyright (c) SNCartoons</Copyright>
     <Description>Keeps a history of your Windows popup notifications.</Description>
     <Deterministic>true</Deterministic>
+    <!-- Own entry point (Program.cs) so the splash starts before WPF loads. -->
+    <StartupObject>Wisper.Program</StartupObject>
+    <ApplicationIcon>Assets\wisper-app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WFO0003 is for WinForms-only apps. WPF takes its screen scaling setting from app.manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- App.xaml holds the shared styles; Program.cs is the entry point instead of a generated Main. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The app's own art. Window icon and header mark load through WPF; tray icon and splash load before WPF. -->
+    <Resource Include="Assets\wisper-app.ico" />
+    <Resource Include="Assets\wisper-header-mark.png" />
+    <Resource Include="Assets\wisper-header-mark@2x.png" />
+    <EmbeddedResource Include="Assets\wisper-tray.ico" LogicalName="Wisper.Assets.wisper-tray.ico" />
+    <EmbeddedResource Include="Assets\wisper-star-512.png" LogicalName="Wisper.Assets.wisper-star-512.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />

@@ -75,6 +75,7 @@ public sealed class MainViewModel : ObservableObject
     private int _newCount, _readCount, _archiveCount;
     private string _undoText = "";
     private bool _undoVisible;
+    private bool _isLoading = true;
 
     public MainViewModel(NoticeStore store)
     {
@@ -142,16 +143,44 @@ public sealed class MainViewModel : ObservableObject
     public string UndoText { get => _undoText; private set => Set(ref _undoText, value); }
     public bool UndoVisible { get => _undoVisible; private set => Set(ref _undoVisible, value); }
 
-    public void Load()
+    /// <summary>True until the saved notifications have been read; empty-column messages wait for it.</summary>
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set
+        {
+            if (!Set(ref _isLoading, value)) return;
+            Raise(nameof(NewEmpty));
+            Raise(nameof(ReadEmpty));
+            Raise(nameof(ArchiveEmpty));
+        }
+    }
+
+    public bool NewEmpty => !_isLoading && _newCount == 0;
+    public bool ReadEmpty => !_isLoading && _readCount == 0;
+    public bool ArchiveEmpty => !_isLoading && _archiveCount == 0;
+
+    /// <summary>Everything Wisper needs from its file to fill the window. Safe to read off the window's thread.</summary>
+    public sealed record Saved(List<Notice> Notices, Dictionary<string, string> Colours, string? MutedJson);
+
+    public static Saved ReadSaved(NoticeStore store) =>
+        new(store.LoadAll(), store.LoadAppColours(), store.GetSetting(MutedSetting));
+
+    /// <summary>Reads and shows the saved notifications in one go (demo mode).</summary>
+    public void Load() => Apply(ReadSaved(_store));
+
+    /// <summary>Shows what <see cref="ReadSaved"/> read. Call on the window's thread.</summary>
+    public void Apply(Saved saved)
     {
         _all.Clear();
-        _all.AddRange(_store.LoadAll());
-        foreach (var (key, hex) in _store.LoadAppColours())
+        _all.AddRange(saved.Notices);
+        foreach (var (key, hex) in saved.Colours)
         {
             try { AppThemes.SetIconColour(key, AppTheme.Hex(hex)); }
             catch (Exception ex) { Log.Error("load app colour", ex); }
         }
-        LoadMuted();
+        LoadMuted(saved.MutedJson);
+        IsLoading = false;
         Refresh();
     }
 
@@ -193,12 +222,11 @@ public sealed class MainViewModel : ObservableObject
         Refresh();
     }
 
-    private void LoadMuted()
+    private void LoadMuted(string? json)
     {
         _muted.Clear();
         try
         {
-            var json = _store.GetSetting(MutedSetting);
             if (json is not null)
                 foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new())
                     _muted[k] = v;
@@ -338,6 +366,9 @@ public sealed class MainViewModel : ObservableObject
         NewCount = shown.Count(n => n.State == NoticeState.New);
         ReadCount = shown.Count(n => n.State == NoticeState.Read);
         ArchiveCount = shown.Count(n => n.State == NoticeState.Archived);
+        Raise(nameof(NewEmpty));
+        Raise(nameof(ReadEmpty));
+        Raise(nameof(ArchiveEmpty));
 
         // Selection follows the notification it was on (a card can move columns or gain repeats).
         var sel = _selectedNoticeId is null

@@ -1,0 +1,343 @@
+<Window x:Class="Wisper.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="clr-namespace:Wisper.Models"
+        Title="Wisper"
+        Width="1360" Height="880" MinWidth="960" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Ground}"
+        Foreground="{StaticResource Text}"
+        FontFamily="{StaticResource UiFont}"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+    <Window.Resources>
+        <Geometry x:Key="PinShape">M4,2.5 H14 V15.5 L9,11.9 L4,15.5 Z</Geometry>
+        <Geometry x:Key="ArchiveShape">M2.5,3.5 H15.5 V6.5 H2.5 Z M3.5,6.5 V14.5 H14.5 V6.5 M7,10 H11</Geometry>
+
+        <!-- Save for later button, shared by both card kinds. -->
+        <DataTemplate x:Key="PinGlyph" DataType="{x:Type m:Notice}">
+            <Path x:Name="P" Data="{StaticResource PinShape}" Width="18" Height="18" Stretch="None"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.6" StrokeLineJoin="Round" Fill="Transparent"/>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Pinned}" Value="True">
+                    <Setter TargetName="P" Property="Fill" Value="{StaticResource Accent}"/>
+                    <Setter TargetName="P" Property="Stroke" Value="{StaticResource Accent}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A card in New or Read: tinted in its app's colours. -->
+        <DataTemplate x:Key="Card" DataType="{x:Type m:Notice}">
+            <Border x:Name="Card" Margin="0,0,6,10" CornerRadius="12" BorderThickness="1"
+                    Background="{Binding Theme.CardBackground}" BorderBrush="{Binding Theme.CardLine}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Button Style="{StaticResource Bare}" Padding="14,12,14,6"
+                            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding Title}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="36"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="36" Height="36" CornerRadius="10" VerticalAlignment="Top" Background="{Binding Theme.Tile}">
+                                <TextBlock Text="{Binding Mono}" Foreground="{Binding Theme.TileText}" FontSize="16" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                <TextBlock Text="{Binding HeaderLine}" Foreground="{Binding Theme.Accent}" FontSize="12" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="CardTitle" Text="{Binding Title}" Margin="0,3,0,0" FontSize="14" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" LineHeight="18"/>
+                                <TextBlock Text="{Binding Body}" Margin="0,3,0,0" FontSize="13" Foreground="{StaticResource BodyText}"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="54" LineHeight="18"/>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                    <DockPanel Grid.Row="1" Margin="62,0,8,6" LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Archive"
+                                AutomationProperties.Name="Archive"
+                                Command="{Binding DataContext.ArchiveCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}">
+                            <Path Data="{StaticResource ArchiveShape}" Width="18" Height="18" Stretch="None"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="{Binding PinLabel}"
+                                AutomationProperties.Name="{Binding PinLabel}"
+                                Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}"
+                                Content="{Binding}" ContentTemplate="{StaticResource PinGlyph}"/>
+                        <TextBlock Text="{Binding PcLabel}" Foreground="{StaticResource Quiet}" FontSize="12" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                    <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsRead}" Value="True">
+                    <Setter TargetName="Card" Property="Opacity" Value="0.86"/>
+                    <Setter TargetName="CardTitle" Property="FontWeight" Value="Medium"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A card in Archive: small and quiet. -->
+        <DataTemplate x:Key="ArchiveCard" DataType="{x:Type m:Notice}">
+            <Button x:Name="Btn" Style="{StaticResource Bare}" Margin="0,0,6,8" Padding="12,10" MinHeight="52"
+                    Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                    Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="26"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="26" Height="26" CornerRadius="8" Background="{Binding Theme.Tile}" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Mono}" Foreground="{Binding Theme.TileText}" FontSize="12" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource BodyText}"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding HeaderLine}" Margin="0,2,0,0" FontSize="12" Foreground="{StaticResource Quiet}"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Grid>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Btn" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                    <Setter TargetName="Btn" Property="BorderThickness" Value="2"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <Style x:Key="ColumnTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="ColumnCount" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource Quiet}"/>
+            <Setter Property="Margin" Value="10,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="EmptyText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{StaticResource Quiet}"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="24,20,24,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top bar: mark, app filter, which PCs. -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,18" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,20,0">
+                <Canvas Width="26" Height="26">
+                    <Path Data="M4,9 C7,6 10,6 13,9 S19,12 22,9" Stroke="{StaticResource Accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <Path Data="M4,15 C7,12 10,12 13,15 S19,18 22,15" Stroke="{StaticResource Accent}" StrokeThickness="2" Opacity="0.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <Path Data="M4,21 C7,18 10,18 13,21 S19,24 22,21" Stroke="{StaticResource Accent}" StrokeThickness="2" Opacity="0.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Canvas>
+                <TextBlock Text="Wisper" Margin="10,0,0,0" FontFamily="{StaticResource MarkFont}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Border DockPanel.Dock="Right" MinHeight="44" Padding="14,0" CornerRadius="22" Background="{StaticResource Panel}"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding PcLabel}" Margin="8,0,0,0" FontSize="13" Foreground="{StaticResource Quiet}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Chips}" Focusable="False" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Margin="0,4,8,4" MinHeight="44" Padding="14,0" Cursor="Hand"
+                                FocusVisualStyle="{StaticResource MintFocus}"
+                                Command="{Binding DataContext.FilterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Label}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="{Binding Back}" BorderBrush="{Binding Line}" BorderThickness="1" CornerRadius="22"
+                                            Padding="{TemplateBinding Padding}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="10" Height="10" CornerRadius="3" Background="{Binding Dot}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Label}" Margin="8,0,0,0" FontSize="14" FontWeight="Medium" Foreground="{Binding Text}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding CountText}" Margin="8,0,0,0" FontSize="12" Foreground="{Binding CountBrush}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </DockPanel>
+
+        <!-- Shown only when Windows has not given Wisper notification access. -->
+        <Border Grid.Row="1" Margin="0,0,0,16" Padding="18,14" CornerRadius="12" Background="#1F2A27" BorderBrush="#2F4A42" BorderThickness="1"
+                Visibility="{Binding AccessProblem, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource SoftButton}" Content="Open Windows settings" Command="{Binding OpenSettingsCommand}" Margin="0,0,8,0"/>
+                    <Button Style="{StaticResource SoftButton}" Content="Check again" Command="{Binding RetryAccessCommand}"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="Wisper can't see your notifications yet" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,4,0,0" FontSize="13" Foreground="{StaticResource BodyText}" TextWrapping="Wrap"
+                               Text="Windows asks once whether Wisper may read your notifications. Open Windows settings, turn on notification access for Wisper, then press Check again."/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="0.85*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- New -->
+            <DockPanel Grid.Column="0">
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,6,6" MinHeight="44">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Mark all read" Command="{Binding MarkAllReadCommand}"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="New" Style="{StaticResource ColumnTitle}"/>
+                        <TextBlock Text="{Binding NewCount}" Style="{StaticResource ColumnCount}"/>
+                    </StackPanel>
+                </DockPanel>
+                <Grid>
+                    <Border Style="{StaticResource EmptyState}" VerticalAlignment="Top"
+                            Visibility="{Binding NewCount, Converter={StaticResource ZeroToVisibility}}">
+                        <TextBlock Text="All caught up." Style="{StaticResource EmptyText}"/>
+                    </Border>
+                    <ScrollViewer Style="{StaticResource Column}">
+                        <ItemsControl ItemsSource="{Binding NewItems}" ItemTemplate="{StaticResource Card}" Focusable="False"/>
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+
+            <!-- Read -->
+            <DockPanel Grid.Column="2">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,6,6" MinHeight="44">
+                    <TextBlock Text="Read" Style="{StaticResource ColumnTitle}"/>
+                    <TextBlock Text="{Binding ReadCount}" Style="{StaticResource ColumnCount}"/>
+                </StackPanel>
+                <Grid>
+                    <Border Style="{StaticResource EmptyState}" VerticalAlignment="Top"
+                            Visibility="{Binding ReadCount, Converter={StaticResource ZeroToVisibility}}">
+                        <TextBlock Text="Click a new card and it lands here." Style="{StaticResource EmptyText}"/>
+                    </Border>
+                    <ScrollViewer Style="{StaticResource Column}">
+                        <ItemsControl ItemsSource="{Binding ReadItems}" ItemTemplate="{StaticResource Card}" Focusable="False"/>
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+
+            <!-- Archive -->
+            <DockPanel Grid.Column="4">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,6,6" MinHeight="44">
+                    <TextBlock Text="Archive" Style="{StaticResource ColumnTitle}"/>
+                    <TextBlock Text="{Binding ArchiveCount}" Style="{StaticResource ColumnCount}"/>
+                </StackPanel>
+                <Grid>
+                    <Border Style="{StaticResource EmptyState}" VerticalAlignment="Top"
+                            Visibility="{Binding ArchiveCount, Converter={StaticResource ZeroToVisibility}}">
+                        <TextBlock Text="Nothing archived." Style="{StaticResource EmptyText}"/>
+                    </Border>
+                    <ScrollViewer Style="{StaticResource Column}">
+                        <ItemsControl ItemsSource="{Binding ArchiveItems}" ItemTemplate="{StaticResource ArchiveCard}" Focusable="False"/>
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+
+            <!-- Detail panel -->
+            <Border Grid.Column="5" Width="360" Margin="16,0,0,0" CornerRadius="14" Background="{StaticResource Panel}"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1" VerticalAlignment="Stretch"
+                    Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                <ScrollViewer Style="{StaticResource Column}" Padding="0">
+                    <StackPanel Margin="18" DataContext="{Binding Selected}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Close details"
+                                    AutomationProperties.Name="Close details"
+                                    Command="{Binding DataContext.CloseDetailCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                <Path Data="M3,3 L13,13 M13,3 L3,13" Width="16" Height="16" Stretch="None"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{Binding Theme.Tile}">
+                                <TextBlock Text="{Binding Mono}" Foreground="{Binding Theme.TileText}" FontSize="20" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding AppLabel}" Foreground="{Binding Theme.Accent}" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding StateLabel}" Foreground="{StaticResource Quiet}" FontSize="12"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <TextBox Margin="0,14,0,0" Text="{Binding Title, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                 Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" Padding="0"
+                                 FontSize="17" FontWeight="SemiBold" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource Accent}"/>
+                        <TextBox Margin="0,10,0,0" Text="{Binding Body, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                 Background="Transparent" BorderThickness="0" Foreground="{StaticResource BodyText}" Padding="0"
+                                 FontSize="14" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource Accent}"/>
+
+                        <Border Margin="0,14,0,0" Padding="0,12,0,0" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+                            <ItemsControl ItemsSource="{Binding DetailRows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="118"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Key}" Foreground="{StaticResource Quiet}" FontSize="13"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Value, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                                     Background="Transparent" BorderThickness="0" Padding="0" FontSize="13"
+                                                     Foreground="{StaticResource Text}" SelectionBrush="{StaticResource Accent}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Style="{StaticResource SoftButton}" Content="{Binding PinLabel}" Margin="0,0,8,8"
+                                    Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"/>
+                            <Button Style="{StaticResource SoftButton}" Content="{Binding ArchiveLabel}" Margin="0,0,8,8"
+                                    Command="{Binding DataContext.ArchiveCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

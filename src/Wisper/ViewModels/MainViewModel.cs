@@ -87,6 +87,7 @@ public sealed class MainViewModel : ObservableObject
         ArchiveCommand = new RelayCommand(p => { if (p is NoticeCard c) ToggleArchive(c); });
         DeleteCommand = new RelayCommand(p => { if (p is NoticeCard c) Delete(c.Members, c.Count == 1 ? "Deleted" : "Deleted " + c.Count); });
         ClearReadCommand = new RelayCommand(_ => ClearRead());
+        MuteCommand = new RelayCommand(p => { if (p is NoticeCard c) Mute(c.AppKey, c.AppLabel); });
         UndoCommand = new RelayCommand(_ => Undo());
         MarkAllReadCommand = new RelayCommand(_ => MarkAllRead());
         CloseDetailCommand = new RelayCommand(_ => Select(null));
@@ -105,6 +106,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ArchiveCommand { get; }
     public ICommand DeleteCommand { get; }
     public ICommand ClearReadCommand { get; }
+    public ICommand MuteCommand { get; }
     public ICommand UndoCommand { get; }
     public ICommand MarkAllReadCommand { get; }
     public ICommand CloseDetailCommand { get; }
@@ -214,6 +216,13 @@ public sealed class MainViewModel : ObservableObject
     }
 
     // ----- Card actions -----
+
+    /// <summary>Opens the card holding this notification (used by demo mode for its screenshot).</summary>
+    public void OpenById(string noticeId)
+    {
+        var card = NewItems.Concat(ReadItems).Concat(ArchiveItems).FirstOrDefault(c => c.Contains(noticeId));
+        if (card is not null) Open(card);
+    }
 
     private void Open(NoticeCard card)
     {

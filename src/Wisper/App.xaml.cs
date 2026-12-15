@@ -1,8 +1,11 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Windows.UI.Notifications.Management;
 using Wisper.Capture;
@@ -12,11 +15,15 @@ using Wisper.ViewModels;
 
 namespace Wisper;
 
+/// <summary>
+/// Start options:
+///   (none)                  normal: window and tray icon, catching notifications
+///   --tray                  start hidden in the tray (used by Start with Windows)
+///   --demo                  made-up notifications only, nothing caught, real data never opened
+///   --demo --snapshot PATH  demo mode, save a PNG of the window to PATH, then exit (README screenshot)
+/// </summary>
 public partial class App : System.Windows.Application
 {
-    private const string MutexName = @"Local\Wisper.SNCartoons.SingleInstance";
-    private const string ShowEventName = @"Local\Wisper.SNCartoons.Show";
-
     private Mutex? _mutex;
     private EventWaitHandle? _showSignal;
     private NoticeStore? _store;
@@ -25,23 +32,39 @@ public partial class App : System.Windows.Application
     private MainWindow? _window;
     private TrayIcon? _tray;
     private WisperIcon? _icon;
+    private bool _demo;
 
-    /// <summary>True once Quit was chosen. Until then closing the window only hides it.</summary>
+    /// <summary>True once Quit was chosen (always true in demo mode). Until then closing the window only hides it.</summary>
     public bool IsQuitting { get; private set; }
+
+    public static string Version
+    {
+        get
+        {
+            var v = typeof(App).Assembly.GetName().Version;
+            return v is null ? "?" : v.Major + "." + v.Minor + "." + v.Build;
+        }
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        var args = e.Args;
+        _demo = args.Contains("--demo");
+        var snapshotIndex = Array.IndexOf(args, "--snapshot");
+        var snapshotPath = snapshotIndex >= 0 && snapshotIndex + 1 < args.Length ? args[snapshotIndex + 1] : null;
 
-        // One Wisper per user. A second start just brings the first one forward.
-        _mutex = new Mutex(true, MutexName, out var first);
+        // One Wisper per user (demo mode has its own lock). A second start brings the first one forward.
+        var lockName = _demo ? @"Local\Wisper.SNCartoons.Demo" : @"Local\Wisper.SNCartoons.SingleInstance";
+        var showName = _demo ? @"Local\Wisper.SNCartoons.DemoShow" : @"Local\Wisper.SNCartoons.Show";
+        _mutex = new Mutex(true, lockName, out var first);
         if (!first)
         {
-            try { EventWaitHandle.OpenExisting(ShowEventName).Set(); } catch { }
+            try { EventWaitHandle.OpenExisting(showName).Set(); } catch { }
             Shutdown();
             return;
         }
-        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
         var listen = new Thread(() =>
         {
             while (_showSignal.WaitOne())
@@ -56,11 +79,13 @@ public partial class App : System.Windows.Application
         AppDomain.CurrentDomain.UnhandledException += (_, a) => { if (a.ExceptionObject is Exception ex) Log.Error("unhandled", ex); };
         TaskScheduler.UnobservedTaskException += (_, a) => { Log.Error("background task", a.Exception); a.SetObserved(); };
 
+        if (_demo) Paths.UseDemo();
         Paths.EnsureDataFolder();
-        Log.Info("Wisper " + typeof(App).Assembly.GetName().Version + " starting");
+        Log.Info("Wisper " + Version + " starting" + (_demo ? " in demo mode" : ""));
 
         _store = new NoticeStore(Paths.DatabaseFile);
         _store.Open();
+        if (_demo) DemoData.Seed(_store);
 
         _vm = new MainViewModel(_store);
         _vm.RetryAccess = () => _ = StartCaptureAsync();
@@ -68,7 +93,20 @@ public partial class App : System.Windows.Application
 
         _icon = new WisperIcon();
         _window = new MainWindow(_vm) { Icon = _icon.Image };
-        _tray = new TrayIcon(_icon.Icon, ShowMain, Quit);
+
+        if (_demo)
+        {
+            // No tray icon and no capture in demo mode. Closing the window ends it.
+            IsQuitting = true;
+            _window.Title = "Wisper (demo)";
+            _window.Closed += (_, _) => Shutdown();
+            _vm.OpenById(DemoData.SelectedId);
+            ShowMain();
+            if (snapshotPath is not null) _window.ContentRendered += (_, _) => SaveSnapshotLater(snapshotPath);
+            return;
+        }
+
+        _tray = new TrayIcon(_icon.Icon, Version, ShowMain, Quit, () => _vm.MutedApps.ToList(), key => _vm.Unmute(key));
         _tray.SetNewCount(_vm.NewTotal);
         _vm.PropertyChanged += (_, a) => { if (a.PropertyName == nameof(MainViewModel.NewTotal)) _tray.SetNewCount(_vm.NewTotal); };
 
@@ -76,8 +114,38 @@ public partial class App : System.Windows.Application
         _watcher.NoticeCaught += n => Dispatcher.BeginInvoke(() => _vm.Add(n));
         _watcher.AppColourFound += (key, colour) => Dispatcher.BeginInvoke(() => _vm.SetAppColour(key, colour));
 
-        if (!e.Args.Contains("--tray")) ShowMain();
+        if (!args.Contains("--tray")) ShowMain();
         _ = StartCaptureAsync();
+    }
+
+    /// <summary>Waits until the window has settled, saves it as a PNG at 1.5x, then exits.</summary>
+    private void SaveSnapshotLater(string path)
+    {
+        // Ignore the mouse, so no hover highlight ends up in the picture.
+        _window!.IsHitTestVisible = false;
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
+        {
+            await Task.Delay(800);
+            try
+            {
+                var root = (FrameworkElement)VisualTreeHelper.GetChild(_window!, 0);
+                const double scale = 1.5;
+                var bmp = new RenderTargetBitmap(
+                    (int)Math.Round(root.ActualWidth * scale), (int)Math.Round(root.ActualHeight * scale),
+                    96 * scale, 96 * scale, PixelFormats.Pbgra32);
+                bmp.Render(root);
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bmp));
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                using (var file = File.Create(path)) png.Save(file);
+                Log.Info("demo snapshot saved");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("demo snapshot", ex);
+            }
+            Quit();
+        });
     }
 
     private async Task StartCaptureAsync()

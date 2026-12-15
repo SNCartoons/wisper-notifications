@@ -1,7 +1,10 @@
 name: Build
 
 # Builds Wisper as one self-contained program: people who download it do not need .NET installed.
-# Every push gives a zip under the run's "Artifacts". A tag like v0.1.0 also makes a Release with the zip.
+# Every push gives a download under the run's "Artifacts" (GitHub sign-in needed).
+# Pushing a version tag (for example v1.0.1) also publishes a GitHub Release with Wisper-win-x64.zip,
+# which anyone can download. The tag sets the app's version number. Release notes come from
+# release-notes/<tag>.md if that file exists, otherwise GitHub writes them from the commits.
 
 on:
   push:
@@ -17,22 +20,26 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
       - name: Publish (self-contained, single file)
-        run: >
-          dotnet publish src/Wisper/Wisper.csproj
-          -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -p:DebugType=none
-          -p:ContinuousIntegrationBuild=true
-          -o publish
+        shell: pwsh
+        run: |
+          $extra = @()
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $extra += "-p:Version=$($env:GITHUB_REF_NAME.TrimStart('v'))" }
+          dotnet publish src/Wisper/Wisper.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none `
+            -p:ContinuousIntegrationBuild=true `
+            @extra `
+            -o publish
 
       - name: Zip
         shell: pwsh
@@ -42,13 +49,25 @@ jobs:
           Compress-Archive -Path publish/* -DestinationPath Wisper-win-x64.zip
 
       # GitHub zips an artifact itself, so upload the folder: the download then holds Wisper.exe directly.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Wisper-win-x64
           path: publish/
 
+      - name: Find release notes
+        id: notes
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $file = "release-notes/$env:GITHUB_REF_NAME.md"
+          if (Test-Path $file) { "path=$file" >> $env:GITHUB_OUTPUT } else { "path=" >> $env:GITHUB_OUTPUT }
+
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v3
         with:
+          name: Wisper ${{ github.ref_name }}
           files: Wisper-win-x64.zip
+          fail_on_unmatched_files: true
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.path == '' }}

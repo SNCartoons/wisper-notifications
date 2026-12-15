@@ -42,6 +42,8 @@ public sealed class NoticeCard : ObservableObject
     public string PinLabel => Pinned ? "Saved for later" : "Save for later";
     public string ArchiveLabel => Latest.ArchiveLabel;
     public string DeleteLabel => Count > 1 ? "Delete all " + Count : "Delete";
+    public string AppKey => Latest.AppKey;
+    public string MuteLabel => "Mute " + AppLabel;
 
     public string StateLabel =>
         Notice.StateName(State) + (Pinned ? ", saved for later" : "") + (HasRepeats ? ", " + Count + " times" : "");

@@ -55,7 +55,7 @@ public partial class MainWindow : Window
             var mute = new MenuItem { Header = "Mute " + chip.Label };
             mute.Click += (_, _) => _vm.Mute(chip.Key, chip.Label);
             menu.Items.Add(mute);
-            menu.Items.Add(new MenuItem { Header = "Hides its notifications until you unmute it", IsEnabled = false, FontSize = 12 });
+            menu.Items.Add(new MenuItem { Header = "Hidden until you unmute", IsEnabled = false, FontSize = 12 });
             ShowMenu(element, menu);
         }
         else if (chip.Kind == ChipKind.Muted)
@@ -63,6 +63,28 @@ public partial class MainWindow : Window
             ShowMenu(element, MutedMenu());
         }
     }
+
+    /// <summary>Right click a card: the same actions as its buttons, plus Mute.</summary>
+    private void Card_RightClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { DataContext: Models.NoticeCard card } element) return;
+
+        var menu = new ContextMenu();
+        menu.Items.Add(Item(card.State == Models.NoticeState.New ? "Open (mark read)" : "Open", _vm.OpenCommand, card));
+        menu.Items.Add(Item(card.PinLabel == "Save for later" ? "Save for later" : "Remove from saved", _vm.PinCommand, card));
+        menu.Items.Add(Item(card.ArchiveLabel, _vm.ArchiveCommand, card));
+        if (card.CanDelete) menu.Items.Add(Item(card.DeleteLabel, _vm.DeleteCommand, card));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(card.MuteLabel, _vm.MuteCommand, card));
+
+        menu.PlacementTarget = element;
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
+    }
+
+    private static MenuItem Item(string header, System.Windows.Input.ICommand command, object parameter) =>
+        new() { Header = header, Command = command, CommandParameter = parameter };
 
     private ContextMenu MutedMenu()
     {

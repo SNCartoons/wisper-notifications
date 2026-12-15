@@ -31,7 +31,7 @@
 
         <!-- A card in New or Read: tinted in its app's colours. Tight: about twice as many fit as in v0.1. -->
         <DataTemplate x:Key="Card" DataType="{x:Type m:NoticeCard}">
-            <Border x:Name="Card" Margin="0,0,6,6" CornerRadius="10" BorderThickness="1"
+            <Border x:Name="Card" Margin="0,0,6,6" CornerRadius="10" BorderThickness="1" MouseRightButtonUp="Card_RightClick"
                     Background="{Binding Theme.CardBackground}" BorderBrush="{Binding Theme.CardLine}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -110,7 +110,7 @@
 
         <!-- A card in Archive: small and quiet, with a trash button. -->
         <DataTemplate x:Key="ArchiveCard" DataType="{x:Type m:NoticeCard}">
-            <Border x:Name="Box" Margin="0,0,6,6" CornerRadius="10" Background="{StaticResource Panel}"
+            <Border x:Name="Box" Margin="0,0,6,6" CornerRadius="10" Background="{StaticResource Panel}" MouseRightButtonUp="Card_RightClick"
                     BorderBrush="{StaticResource Line}" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -388,6 +388,10 @@
                             <Button Style="{StaticResource SoftButton}" Content="{Binding DeleteLabel}" Margin="0,0,8,8"
                                     Visibility="{Binding CanDelete, Converter={StaticResource BoolToVisibility}}"
                                     Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"/>
+                            <Button Style="{StaticResource SoftButton}" Content="{Binding MuteLabel}" Margin="0,0,8,8"
+                                    ToolTip="Hide this app's notifications. Unmute from the Muted chip or the tray menu."
+                                    Command="{Binding DataContext.MuteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}"/>
                         </WrapPanel>
                     </StackPanel>

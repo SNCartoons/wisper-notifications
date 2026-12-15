@@ -29,8 +29,13 @@ public sealed class NotificationWatcher
         _pc = pc;
     }
 
+    private readonly HashSet<string> _iconTried = new();
+
     /// <summary>Raised on the capture thread for every notification saved for the first time.</summary>
     public event Action<Notice>? NoticeCaught;
+
+    /// <summary>Raised on the capture thread when an app's icon colour has been read (app key, colour).</summary>
+    public event Action<string, System.Windows.Media.Color>? AppColourFound;
 
     public bool IsRunning => _stop is not null;
 
@@ -110,6 +115,14 @@ public sealed class NotificationWatcher
                 var notice = Build(item, firstPass);
                 if (_store.TryInsert(notice))
                     NoticeCaught?.Invoke(notice);
+
+                // An app Wisper has no colour for yet: read its icon once per run.
+                var appKey = notice.AppKey;
+                if (AppThemes.NeedsIcon(notice.AppName, notice.AppId, appKey) && _iconTried.Add(appKey))
+                {
+                    var colour = await IconColour.FromAsync(item);
+                    if (colour is { } c) AppColourFound?.Invoke(appKey, c);
+                }
             }
             catch (Exception ex)
             {

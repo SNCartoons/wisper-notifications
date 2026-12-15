@@ -14,9 +14,10 @@
     <Window.Resources>
         <Geometry x:Key="PinShape">M4,2.5 H14 V15.5 L9,11.9 L4,15.5 Z</Geometry>
         <Geometry x:Key="ArchiveShape">M2.5,3.5 H15.5 V6.5 H2.5 Z M3.5,6.5 V14.5 H14.5 V6.5 M7,10 H11</Geometry>
+        <Geometry x:Key="TrashShape">M3,5 H15 M7,5 V3.2 H11 V5 M4.5,5 L5.3,15.5 H12.7 L13.5,5 M7.5,8 V12.8 M10.5,8 V12.8</Geometry>
 
-        <!-- Save for later button, shared by both card kinds. -->
-        <DataTemplate x:Key="PinGlyph" DataType="{x:Type m:Notice}">
+        <!-- Save for later glyph: filled mint when saved. -->
+        <DataTemplate x:Key="PinGlyph" DataType="{x:Type m:NoticeCard}">
             <Path x:Name="P" Data="{StaticResource PinShape}" Width="18" Height="18" Stretch="None"
                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                   StrokeThickness="1.6" StrokeLineJoin="Round" Fill="Transparent"/>
@@ -28,58 +29,74 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- A card in New or Read: tinted in its app's colours. -->
-        <DataTemplate x:Key="Card" DataType="{x:Type m:Notice}">
-            <Border x:Name="Card" Margin="0,0,6,10" CornerRadius="12" BorderThickness="1"
+        <!-- A card in New or Read: tinted in its app's colours. Tight: about twice as many fit as in v0.1. -->
+        <DataTemplate x:Key="Card" DataType="{x:Type m:NoticeCard}">
+            <Border x:Name="Card" Margin="0,0,6,6" CornerRadius="10" BorderThickness="1"
                     Background="{Binding Theme.CardBackground}" BorderBrush="{Binding Theme.CardLine}">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <Button Style="{StaticResource Bare}" Padding="14,12,14,6"
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource CardBody}" Padding="10,8,4,8" VerticalContentAlignment="Top"
                             Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                             CommandParameter="{Binding}"
                             AutomationProperties.Name="{Binding Title}">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="36"/>
+                                <ColumnDefinition Width="30"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Border Width="36" Height="36" CornerRadius="10" VerticalAlignment="Top" Background="{Binding Theme.Tile}">
-                                <TextBlock Text="{Binding Mono}" Foreground="{Binding Theme.TileText}" FontSize="16" FontWeight="SemiBold"
+                            <Border Width="30" Height="30" CornerRadius="8" VerticalAlignment="Top" Background="{Binding Theme.Tile}">
+                                <TextBlock Text="{Binding Mono}" Foreground="{Binding Theme.TileText}" FontSize="14" FontWeight="SemiBold"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                                <TextBlock Text="{Binding HeaderLine}" Foreground="{Binding Theme.Accent}" FontSize="12" FontWeight="SemiBold"
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Margin="6,0,0,0" Padding="6,0" CornerRadius="8" VerticalAlignment="Center"
+                                            Background="{Binding Theme.CardLine}"
+                                            Visibility="{Binding HasRepeats, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding CountLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding Theme.Accent}"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding HeaderLine}" Foreground="{Binding Theme.Accent}" FontSize="12" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <TextBlock x:Name="CardTitle" Text="{Binding Title}" Margin="0,2,0,0" FontSize="13.5" FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="CardTitle" Text="{Binding Title}" Margin="0,3,0,0" FontSize="14" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" LineHeight="18"/>
-                                <TextBlock Text="{Binding Body}" Margin="0,3,0,0" FontSize="13" Foreground="{StaticResource BodyText}"
-                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="54" LineHeight="18"/>
+                                <TextBlock Text="{Binding Body}" Margin="0,1,0,0" FontSize="12.5" Foreground="{StaticResource BodyText}"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34" LineHeight="17"
+                                           LineStackingStrategy="BlockLineHeight"/>
                             </StackPanel>
                         </Grid>
                     </Button>
-                    <DockPanel Grid.Row="1" Margin="62,0,8,6" LastChildFill="True">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Archive"
-                                AutomationProperties.Name="Archive"
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,4,4">
+                        <Button Style="{StaticResource CardIconButton}" ToolTip="{Binding PinLabel}"
+                                AutomationProperties.Name="{Binding PinLabel}"
+                                Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}"
+                                Content="{Binding}" ContentTemplate="{StaticResource PinGlyph}"/>
+                        <Button Style="{StaticResource CardIconButton}" ToolTip="Archive" AutomationProperties.Name="Archive"
                                 Command="{Binding DataContext.ArchiveCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 CommandParameter="{Binding}">
                             <Path Data="{StaticResource ArchiveShape}" Width="18" Height="18" Stretch="None"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                         </Button>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="{Binding PinLabel}"
-                                AutomationProperties.Name="{Binding PinLabel}"
-                                Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                CommandParameter="{Binding}"
-                                Content="{Binding}" ContentTemplate="{StaticResource PinGlyph}"/>
-                        <TextBlock Text="{Binding PcLabel}" Foreground="{StaticResource Quiet}" FontSize="12" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
-                    </DockPanel>
+                        <Button Style="{StaticResource CardIconButton}" ToolTip="{Binding DeleteLabel}" AutomationProperties.Name="{Binding DeleteLabel}"
+                                Visibility="{Binding CanDelete, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}">
+                            <Path Data="{StaticResource TrashShape}" Width="18" Height="18" Stretch="None"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
             <DataTemplate.Triggers>
+                <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Card" Property="BorderBrush" Value="#5B6170"/>
+                </Trigger>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                     <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Accent}"/>
                     <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
@@ -91,33 +108,56 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- A card in Archive: small and quiet. -->
-        <DataTemplate x:Key="ArchiveCard" DataType="{x:Type m:Notice}">
-            <Button x:Name="Btn" Style="{StaticResource Bare}" Margin="0,0,6,8" Padding="12,10" MinHeight="52"
-                    Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                    Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
+        <!-- A card in Archive: small and quiet, with a trash button. -->
+        <DataTemplate x:Key="ArchiveCard" DataType="{x:Type m:NoticeCard}">
+            <Border x:Name="Box" Margin="0,0,6,6" CornerRadius="10" Background="{StaticResource Panel}"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="26"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Border Width="26" Height="26" CornerRadius="8" Background="{Binding Theme.Tile}" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Mono}" Foreground="{Binding Theme.TileText}" FontSize="12" FontWeight="SemiBold"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource BodyText}"
-                                   TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding HeaderLine}" Margin="0,2,0,0" FontSize="12" Foreground="{StaticResource Quiet}"
-                                   TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    <Button Style="{StaticResource CardBody}" Padding="10,7,4,7"
+                            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="24" Height="24" CornerRadius="7" Background="{Binding Theme.Tile}" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Mono}" Foreground="{Binding Theme.TileText}" FontSize="11" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource BodyText}"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <DockPanel Margin="0,1,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CountLabel}" Margin="6,0,0,0" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{Binding Theme.Accent}"
+                                               Visibility="{Binding HasRepeats, Converter={StaticResource BoolToVisibility}}"/>
+                                    <TextBlock Text="{Binding HeaderLine}" FontSize="12" Foreground="{StaticResource Quiet}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                    <Button Grid.Column="1" Style="{StaticResource CardIconButton}" Margin="0,0,4,0" VerticalAlignment="Center"
+                            ToolTip="{Binding DeleteLabel}" AutomationProperties.Name="{Binding DeleteLabel}"
+                            Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding}">
+                        <Path Data="{StaticResource TrashShape}" Width="18" Height="18" Stretch="None"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
                 </Grid>
-            </Button>
+            </Border>
             <DataTemplate.Triggers>
+                <Trigger SourceName="Box" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Box" Property="BorderBrush" Value="#5B6170"/>
+                </Trigger>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter TargetName="Btn" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                    <Setter TargetName="Btn" Property="BorderThickness" Value="2"/>
+                    <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                    <Setter TargetName="Box" Property="BorderThickness" Value="2"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -148,8 +188,8 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Top bar: mark, app filter, which PCs. -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,18" LastChildFill="True">
+        <!-- Top bar: mark and app filter. Right click an app chip to mute it; the Muted chip lists muted apps. -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,14" LastChildFill="True">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,20,0">
                 <Canvas Width="26" Height="26">
                     <Path Data="M4,9 C7,6 10,6 13,9 S19,12 22,9" Stroke="{StaticResource Accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
@@ -158,14 +198,6 @@
                 </Canvas>
                 <TextBlock Text="Wisper" Margin="10,0,0,0" FontFamily="{StaticResource MarkFont}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
-
-            <Border DockPanel.Dock="Right" MinHeight="44" Padding="14,0" CornerRadius="22" Background="{StaticResource Panel}"
-                    BorderBrush="{StaticResource Line}" BorderThickness="1" VerticalAlignment="Center" Margin="12,0,0,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding PcLabel}" Margin="8,0,0,0" FontSize="13" Foreground="{StaticResource Quiet}" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Border>
 
             <ItemsControl ItemsSource="{Binding Chips}" Focusable="False" VerticalAlignment="Center">
                 <ItemsControl.ItemsPanel>
@@ -177,8 +209,8 @@
                     <DataTemplate>
                         <Button Margin="0,4,8,4" MinHeight="44" Padding="14,0" Cursor="Hand"
                                 FocusVisualStyle="{StaticResource MintFocus}"
-                                Command="{Binding DataContext.FilterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Label}">
+                                Click="Chip_Click" MouseRightButtonUp="Chip_RightClick"
+                                AutomationProperties.Name="{Binding Label}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border Background="{Binding Back}" BorderBrush="{Binding Line}" BorderThickness="1" CornerRadius="22"
@@ -225,7 +257,7 @@
 
             <!-- New -->
             <DockPanel Grid.Column="0">
-                <DockPanel DockPanel.Dock="Top" Margin="4,0,6,6" MinHeight="44">
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,6,4" MinHeight="44">
                     <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Mark all read" Command="{Binding MarkAllReadCommand}"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="New" Style="{StaticResource ColumnTitle}"/>
@@ -245,10 +277,14 @@
 
             <!-- Read -->
             <DockPanel Grid.Column="2">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,6,6" MinHeight="44">
-                    <TextBlock Text="Read" Style="{StaticResource ColumnTitle}"/>
-                    <TextBlock Text="{Binding ReadCount}" Style="{StaticResource ColumnCount}"/>
-                </StackPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,6,4" MinHeight="44">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Clear all" Command="{Binding ClearReadCommand}"
+                            ToolTip="Delete everything in Read (you get a few seconds to undo)"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Read" Style="{StaticResource ColumnTitle}"/>
+                        <TextBlock Text="{Binding ReadCount}" Style="{StaticResource ColumnCount}"/>
+                    </StackPanel>
+                </DockPanel>
                 <Grid>
                     <Border Style="{StaticResource EmptyState}" VerticalAlignment="Top"
                             Visibility="{Binding ReadCount, Converter={StaticResource ZeroToVisibility}}">
@@ -262,7 +298,7 @@
 
             <!-- Archive -->
             <DockPanel Grid.Column="4">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,6,6" MinHeight="44">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,6,4" MinHeight="44">
                     <TextBlock Text="Archive" Style="{StaticResource ColumnTitle}"/>
                     <TextBlock Text="{Binding ArchiveCount}" Style="{StaticResource ColumnCount}"/>
                 </StackPanel>
@@ -327,16 +363,49 @@
                             </ItemsControl>
                         </Border>
 
-                        <WrapPanel Margin="0,6,0,0">
+                        <!-- A repeated card lists each time it arrived. -->
+                        <Border Margin="0,6,0,0" Padding="0,12,0,4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+                                Visibility="{Binding HasRepeats, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding TimesHeading}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <ItemsControl ItemsSource="{Binding Times}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontSize="13" Foreground="{StaticResource BodyText}" Margin="0,0,0,5"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <WrapPanel Margin="0,8,0,0">
                             <Button Style="{StaticResource SoftButton}" Content="{Binding PinLabel}" Margin="0,0,8,8"
                                     Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}"/>
                             <Button Style="{StaticResource SoftButton}" Content="{Binding ArchiveLabel}" Margin="0,0,8,8"
                                     Command="{Binding DataContext.ArchiveCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}"/>
+                            <Button Style="{StaticResource SoftButton}" Content="{Binding DeleteLabel}" Margin="0,0,8,8"
+                                    Visibility="{Binding CanDelete, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"/>
                         </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
+            </Border>
+
+            <!-- Undo bar after a delete. -->
+            <Border Grid.ColumnSpan="6" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                    Padding="18,0,8,0" MinHeight="48" CornerRadius="12" Background="{StaticResource PanelRaised}"
+                    BorderBrush="#3A3E49" BorderThickness="1"
+                    Visibility="{Binding UndoVisible, Converter={StaticResource BoolToVisibility}}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.5" Color="Black"/>
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding UndoText}" FontSize="14" VerticalAlignment="Center"/>
+                    <Button Style="{StaticResource LinkButton}" Content="Undo" Margin="12,0,0,0" FontSize="14" Command="{Binding UndoCommand}"/>
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>

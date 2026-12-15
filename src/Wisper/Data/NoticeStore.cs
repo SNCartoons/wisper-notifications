@@ -41,8 +41,122 @@ public sealed class NoticeStore : IDisposable
                 UNIQUE (pc, windows_id, created)
             );
             CREATE INDEX IF NOT EXISTS notices_when ON notices (created, caught);
-            PRAGMA user_version = 1;
+
+            -- Deleted notifications leave only these keys (no text), so the same popup still sitting in the
+            -- Windows notification center is not caught again.
+            CREATE TABLE IF NOT EXISTS deleted (
+                pc          TEXT NOT NULL,
+                windows_id  INTEGER NOT NULL,
+                created     TEXT NOT NULL,
+                deleted_at  TEXT NOT NULL,
+                PRIMARY KEY (pc, windows_id, created)
+            );
+
+            CREATE TABLE IF NOT EXISTS settings (
+                key     TEXT PRIMARY KEY,
+                value   TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS app_colours (
+                app_key TEXT PRIMARY KEY,
+                colour  TEXT NOT NULL
+            );
+
+            PRAGMA user_version = 2;
             """);
+    }
+
+    /// <summary>Removes notifications for good. Keeps only their Windows keys so they are not caught again.</summary>
+    public void Delete(IReadOnlyCollection<Notice> notices)
+    {
+        lock (_gate)
+        {
+            using var tx = Db.BeginTransaction();
+            foreach (var n in notices)
+            {
+                using var mark = Db.CreateCommand();
+                mark.Transaction = tx;
+                mark.CommandText = "INSERT OR IGNORE INTO deleted (pc, windows_id, created, deleted_at) VALUES ($pc, $wid, $created, $at);";
+                mark.Parameters.AddWithValue("$pc", n.Pc);
+                mark.Parameters.AddWithValue("$wid", (long)n.WindowsId);
+                mark.Parameters.AddWithValue("$created", n.Created is { } c ? Iso(c) : "");
+                mark.Parameters.AddWithValue("$at", Iso(DateTimeOffset.Now));
+                mark.ExecuteNonQuery();
+
+                using var del = Db.CreateCommand();
+                del.Transaction = tx;
+                del.CommandText = "DELETE FROM notices WHERE id = $id;";
+                del.Parameters.AddWithValue("$id", n.Id);
+                del.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    /// <summary>Undo of Delete: puts the notifications back as they were.</summary>
+    public void Restore(IReadOnlyCollection<Notice> notices)
+    {
+        lock (_gate)
+        {
+            foreach (var n in notices)
+            {
+                using var unmark = Db.CreateCommand();
+                unmark.CommandText = "DELETE FROM deleted WHERE pc = $pc AND windows_id = $wid AND created = $created;";
+                unmark.Parameters.AddWithValue("$pc", n.Pc);
+                unmark.Parameters.AddWithValue("$wid", (long)n.WindowsId);
+                unmark.Parameters.AddWithValue("$created", n.Created is { } c ? Iso(c) : "");
+                unmark.ExecuteNonQuery();
+                TryInsert(n);
+            }
+        }
+    }
+
+    public string? GetSetting(string key)
+    {
+        lock (_gate)
+        {
+            using var cmd = Db.CreateCommand();
+            cmd.CommandText = "SELECT value FROM settings WHERE key = $k;";
+            cmd.Parameters.AddWithValue("$k", key);
+            return cmd.ExecuteScalar() as string;
+        }
+    }
+
+    public void SetSetting(string key, string value)
+    {
+        lock (_gate)
+        {
+            using var cmd = Db.CreateCommand();
+            cmd.CommandText = "INSERT INTO settings (key, value) VALUES ($k, $v) ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
+            cmd.Parameters.AddWithValue("$k", key);
+            cmd.Parameters.AddWithValue("$v", value);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public Dictionary<string, string> LoadAppColours()
+    {
+        var map = new Dictionary<string, string>();
+        lock (_gate)
+        {
+            using var cmd = Db.CreateCommand();
+            cmd.CommandText = "SELECT app_key, colour FROM app_colours;";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) map[r.GetString(0)] = r.GetString(1);
+        }
+        return map;
+    }
+
+    public void SaveAppColour(string appKey, string colourHex)
+    {
+        lock (_gate)
+        {
+            using var cmd = Db.CreateCommand();
+            cmd.CommandText = "INSERT INTO app_colours (app_key, colour) VALUES ($k, $c) ON CONFLICT(app_key) DO UPDATE SET colour = excluded.colour;";
+            cmd.Parameters.AddWithValue("$k", appKey);
+            cmd.Parameters.AddWithValue("$c", colourHex);
+            cmd.ExecuteNonQuery();
+        }
     }
 
     /// <summary>Saves a notification. False when this PC already saved it (same Windows ID and time).</summary>
@@ -54,8 +168,10 @@ public sealed class NoticeStore : IDisposable
             cmd.CommandText = """
                 INSERT OR IGNORE INTO notices
                     (id, pc, windows_id, app_name, app_id, created, caught, lines, already_there, problems, state, pinned, state_changed)
-                VALUES
-                    ($id, $pc, $wid, $app, $appId, $created, $caught, $lines, $already, $problems, $state, $pinned, $changed);
+                SELECT $id, $pc, $wid, $app, $appId, $created, $caught, $lines, $already, $problems, $state, $pinned, $changed
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM deleted WHERE pc = $pc AND windows_id = $wid AND created = COALESCE($created, '')
+                );
                 """;
             cmd.Parameters.AddWithValue("$id", n.Id);
             cmd.Parameters.AddWithValue("$pc", n.Pc);

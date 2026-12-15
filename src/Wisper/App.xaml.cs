@@ -62,7 +62,7 @@ public partial class App : System.Windows.Application
         _store = new NoticeStore(Paths.DatabaseFile);
         _store.Open();
 
-        _vm = new MainViewModel(_store, Paths.PcName);
+        _vm = new MainViewModel(_store);
         _vm.RetryAccess = () => _ = StartCaptureAsync();
         _vm.Load();
 
@@ -74,6 +74,7 @@ public partial class App : System.Windows.Application
 
         _watcher = new NotificationWatcher(_store, Paths.PcName);
         _watcher.NoticeCaught += n => Dispatcher.BeginInvoke(() => _vm.Add(n));
+        _watcher.AppColourFound += (key, colour) => Dispatcher.BeginInvoke(() => _vm.SetAppColour(key, colour));
 
         if (!e.Args.Contains("--tray")) ShowMain();
         _ = StartCaptureAsync();

@@ -72,12 +72,18 @@ public sealed partial class Notice : ObservableObject
 
     public DateTimeOffset When => Created ?? Caught;
 
-    public AppTheme Theme => AppTheme.For(AppName, AppId);
+    public AppTheme Theme => AppThemes.For(AppName, AppId);
 
     public string AppLabel => string.IsNullOrWhiteSpace(AppName) ? "Unknown app" : AppName!;
 
-    /// <summary>Filter key: one per app. Notifications with no app info share one key.</summary>
-    public string AppKey => (AppId ?? AppName ?? "").Trim().ToLowerInvariant() is { Length: > 0 } k ? k : "unknown";
+    /// <summary>Filter and mute key: one per app. Notifications with no app info share one key.</summary>
+    public string AppKey => KeyFor(AppName, AppId);
+
+    public static string KeyFor(string? appName, string? appId) =>
+        (appId ?? appName ?? "").Trim().ToLowerInvariant() is { Length: > 0 } k ? k : "unknown";
+
+    /// <summary>Same app, same title, same text: these collapse into one card.</summary>
+    public string RepeatKey => AppKey + "\u0001" + Title + "\u0001" + Body;
 
     public string Mono
     {
@@ -99,7 +105,8 @@ public sealed partial class Notice : ObservableObject
 
     public string HeaderLine => AppLabel + " · " + TimeLabel;
 
-    public string PcLabel => Pc;
+    /// <summary>Long form of when it arrived, for the list of times on a repeated card.</summary>
+    public string WhenLong => FormatLong(When.ToLocalTime());
 
     public string PinLabel => Pinned ? "Saved for later" : "Save for later";
 
@@ -113,7 +120,7 @@ public sealed partial class Notice : ObservableObject
         {
             var rows = new List<KeyValuePair<string, string>>();
             var discord = DiscordTitle().Match(Title);
-            if (Theme == AppTheme.Discord && discord.Success)
+            if (ReferenceEquals(Theme, AppTheme.Discord) && discord.Success)
             {
                 rows.Add(new("From", discord.Groups["who"].Value));
                 rows.Add(new("Channel", discord.Groups["channel"].Value));
@@ -121,7 +128,6 @@ public sealed partial class Notice : ObservableObject
             }
             rows.Add(new("Received", Created is { } c ? FormatLong(c.ToLocalTime()) : "unknown"));
             rows.Add(new("Caught by Wisper", FormatLong(Caught.ToLocalTime())));
-            rows.Add(new("PC", Pc));
             rows.Add(new("App", AppLabel));
             rows.Add(new("App ID", string.IsNullOrWhiteSpace(AppId) ? "unknown" : AppId!));
             rows.Add(new("Windows ID", WindowsId.ToString(CultureInfo.InvariantCulture)));
